@@ -8,11 +8,12 @@ license.workspace = true
 # Thin MCP wrapper; all rendering lives in the `pipeline` crate.
 
 [dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 pipeline = { path = "../pipeline" }
-rmcp = { version = "3.12.1", features = ["server", "transport-io", "macros"] }
+rmcp = { version = "3.12.1", features = ["server", "transport-io", "transport-streamable-http-server", "macros"] }
 schemars = "1.2.3"
 serde = { version = "1.0.230", features = ["derive"] }
-tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread"] }
 
 [dev-dependencies]
 serde_json = "1.0.157"
