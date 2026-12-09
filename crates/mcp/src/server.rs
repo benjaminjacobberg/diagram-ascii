@@ -233,7 +233,6 @@ fn format_snippet(mut art: String, format: OutputFormat, line_prefix: &str) -> S
 }
 
 /// Serve the MCP protocol on stdio until the client disconnects.
-#[tokio::main]
 pub async fn run() -> ExitCode {
     let service = match DiagramServer::new().serve(stdio()).await {
         Ok(service) => service,

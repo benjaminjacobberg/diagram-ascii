@@ -1,22 +1,99 @@
 # diagram-ascii
 
-Converts [Mermaid](https://mermaid.js.org) flowchart, sequence, and class diagrams into ASCII/Unicode character art. Two binaries: `diagram-ascii` (CLI) and `diagram-ascii-mcp` (MCP server over stdio).
+Render Mermaid flowcharts, sequence diagrams, and class diagrams as ASCII or Unicode with the `diagram-ascii` CLI or the `diagram-ascii-mcp` server.
+
+## MCP server
+
+### Hosted server
+
+The public endpoint uses Streamable HTTP and requires no API key.
+
+```sh
+claude mcp add --transport http diagram-ascii https://diagram-ascii-mcp.benjaminjacobberg.com/mcp
+claude mcp get diagram-ascii
+```
+
+### Local stdio
+
+```sh
+claude mcp add diagram-ascii -- cargo run -q -p diagram-ascii-mcp   # serve the working tree, from this repo
+# or install once, works anywhere:
+#   cargo install --path crates/mcp
+#   claude mcp add diagram-ascii -- diagram-ascii-mcp
+```
+
+### The `render_diagram` tool
+
+`render_diagram` takes Mermaid `source` and optional `ascii`, `wrap`, `lenient`, `direction`, `format`, and `line_prefix` arguments.
+
+- Warnings appear as extra content blocks, and parse errors report a 1-based line and column.
+- Set `format` to `markdown` for a fenced block and `line_prefix` to prefix every line, including the fences.
+
+These arguments produce an indented Rust doc comment.
+
+```json
+{
+  "source": "flowchart TD\nA --> B",
+  "format": "markdown",
+  "line_prefix": "    /// "
+}
+```
+
+In stdio mode, diagnostics go to stderr and protocol traffic goes to stdout.
+
+### Self-hosted Streamable HTTP
+
+Start the server in one terminal and register it in Claude Code from another.
+
+```sh
+cargo run -q -p diagram-ascii-mcp -- --http
+claude mcp add --transport http diagram-ascii http://127.0.0.1:8080/mcp
+```
+
+- The binary listens on `127.0.0.1:8080` by default, and the Docker image listens on all interfaces on port 8080.
+- Set `MCP_BIND` for the listen address and `MCP_ALLOWED_HOSTS` for comma-separated public hostnames.
+- Check server health with `GET /health`.
+
+Run `flyctl deploy --remote-only --ha=false` to redeploy using [fly.toml](fly.toml).
+
+## Development
+
+```sh
+cargo build --release                             # both binaries
+cargo run -p diagram-ascii-cli -- diagram.mmd     # build + run in one step
+cargo test --workspace                            # unit + golden + corpus + CLI + MCP tests
+UPDATE_GOLDEN=1 cargo test -p pipeline --test golden   # regenerate golden fixtures
+cargo clippy --workspace --all-targets            # lint
+```
+
+Review changes to the golden fixtures in `crates/pipeline/tests/golden/` after regenerating them.
+
+### Publishing a release
+
+Push a version tag such as `v0.1.0` on the commit you want to release.
+
+```sh
+git tag -a v0.1.0 -m 'Release v0.1.0'
+git push origin v0.1.0
+```
+
+- GitHub Actions tests and builds the tag on each platform and publishes the archives with generated release notes.
+- Tags such as `v0.1.0-rc.1` publish as prereleases.
 
 ## Contents
 
-- [Examples](#examples)
-- [Downloads](#downloads)
-- [Usage](#usage)
 - [MCP server](#mcp-server)
+- [Development](#development)
+- [Downloads](#downloads)
+- [Examples](#examples)
+- [Usage](#usage)
 - [Supported syntax](#supported-syntax)
 - [Architecture](#architecture)
-- [Development](#development)
 - [Known limitations](#known-limitations)
 
 ## Downloads
 
-Download the archive for your platform from [GitHub Releases](https://github.com/benjaminjacobberg/diagram-ascii/releases).
-Archives include both `diagram-ascii` and `diagram-ascii-mcp`.
+Each platform archive includes both `diagram-ascii` and `diagram-ascii-mcp`. [GitHub Releases](https://github.com/benjaminjacobberg/diagram-ascii/releases)
 
 | Platform | Archive |
 | --- | --- |
@@ -223,42 +300,14 @@ Reads from stdin when FILE is omitted or "-".
   -V, --version          Print version
 ```
 
-Exit codes: `0` success, `1` parse error, `2` usage/IO/unknown format. Warnings
-go to stderr; stdout stays pipe-clean.
+- Exit codes are `0` for success, `1` for parse errors, and `2` for usage errors, I/O errors, or unknown formats.
+- Warnings go to stderr, and diagram output goes to stdout by default.
 
 ```console
 $ cat diagram.mmd | diagram-ascii --ascii        # dumb-terminal safe
 $ diagram-ascii -d LR diagram.mmd                # force left-to-right
 $ diagram-ascii -w 30 big-diagram.mmd -o out.txt # wrap long labels
 ```
-
-## MCP server
-
-`diagram-ascii-mcp` speaks the [Model Context Protocol](https://modelcontextprotocol.io) over stdio. Register it:
-
-```sh
-claude mcp add diagram-ascii -- cargo run -q -p diagram-ascii-mcp   # serve the working tree, from this repo
-# or install once, works anywhere:
-#   cargo install --path crates/mcp
-#   claude mcp add diagram-ascii -- diagram-ascii-mcp
-```
-
-One tool, `render_diagram`: mermaid `source` plus optional `ascii`, `wrap`,
-`lenient`, `direction`, `format`, `line_prefix`. Warnings return as extra
-content blocks; malformed source is a tool error naming the 1-based
-line/column, so the caller can fix and retry. `"format": "markdown"` wraps the
-snippet in a fenced block; `line_prefix` prefixes every line, fences included.
-This renders an indented Rust doc comment:
-
-```json
-{
-  "source": "flowchart TD\nA --> B",
-  "format": "markdown",
-  "line_prefix": "    /// "
-}
-```
-
-Diagnostics go to stderr; stdout carries only protocol traffic.
 
 ## Supported syntax
 
@@ -303,58 +352,22 @@ Diagnostics go to stderr; stdout carries only protocol traffic.
 Not supported yet: styling is ignored, `direction` inside namespaces warns,
 exotic syntax fails with a line/column error (try `--lenient`).
 
-## Development
-
-```sh
-cargo build --release                             # both binaries
-cargo run -p diagram-ascii-cli -- diagram.mmd     # build + run in one step
-cargo test --workspace                            # unit + golden + corpus + CLI + MCP tests
-UPDATE_GOLDEN=1 cargo test -p pipeline --test golden   # regenerate golden fixtures
-cargo clippy --workspace --all-targets            # lint
-```
-
-Golden fixtures in `crates/pipeline/tests/golden/` are the visual contract;
-regenerate deliberately and review the diff.
-
-### Publishing a release
-
-Push a version tag such as `v0.1.0` on the commit you want to release.
-
-```sh
-git tag -a v0.1.0 -m 'Release v0.1.0'
-git push origin v0.1.0
-```
-
-GitHub Actions tests and builds the tagged code on each platform, then publishes
-the archives and generated release notes. Tags such as `v0.1.0-rc.1` publish as
-prereleases.
-
 ## Architecture
 
-One crate per bounded context. The dependency DAG
-`mermaid → diagram ← layout → render`, fed by `pipeline` and wrapped by
-`cli`/`mcp`, is compiler-enforced: a frontend can never reach into layout or
-render. Pipeline: `parse → IR → layout → render`; new formats are new frontend
-crates over the shared IR.
+- The pipeline parses input into a shared IR, computes layout, and renders character art.
+- Frontend crates implement input formats against the shared IR, and workspace dependencies keep layout and rendering outside those crates.
 
-- `crates/diagram/`: the kernel. Frontend-agnostic IR, `ParseError`/`Warnings`,
-  the `Frontend` contract
-- `crates/mermaid/`: the Mermaid frontend (tokenizer, flowchart grammar,
-  sequence and class line scanners)
-- `crates/layout/`: Sugiyama-lite flowchart layout (ranking, barycenter
-  ordering, orthogonal edge routing) and the sequence row/column model
-- `crates/render/`: char-grid canvas; corners, tees and crossings emerge from
-  side-mask unions. Unicode and ASCII charsets
-- `crates/pipeline/`: the composition root. Format detection, the frontend
-  registry, `render_string`; golden and corpus fixtures in `tests/`
-- `crates/cli/`: the `diagram-ascii` binary, a thin clap wrapper
-- `crates/mcp/`: the `diagram-ascii-mcp` binary, an MCP server over stdio
-  exposing one `render_diagram` tool
+- `crates/diagram/` defines the shared IR, `ParseError`, `Warnings`, and the `Frontend` contract.
+- `crates/mermaid/` tokenizes Mermaid source and parses flowchart, sequence, and class diagrams.
+- `crates/layout/` uses ranking, barycenter ordering, and orthogonal routing for flowcharts and a row and column model for sequence diagrams.
+- `crates/render/` draws layouts on a character grid with ASCII or Unicode characters, merging line segments at junctions.
+- `crates/pipeline/` detects formats, registers frontends, and exposes `render_string`, with golden and corpus fixtures in its tests.
+- `crates/cli/` provides the `diagram-ascii` binary through clap.
+- `crates/mcp/` exposes `render_diagram` over stdio and Streamable HTTP.
 
 ## Known limitations
 
-- Edge labels beside straight vertical edges reserve their own channel row;
-  very long labels may still overlap neighbouring nodes.
+- Very long labels on straight vertical edges may overlap neighbouring nodes despite having a dedicated channel row.
 - Subgraphs whose members interleave with unrelated nodes omit their border
   (with a warning) rather than draw a wrong box.
 - Wide characters in terminals vary; all measurements use

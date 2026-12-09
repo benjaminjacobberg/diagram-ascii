@@ -1,0 +1,23 @@
+app = "diagram-ascii-mcp"
+primary_region = "iad"
+
+[env]
+  MCP_ALLOWED_HOSTS = "diagram-ascii-mcp.fly.dev,diagram-ascii-mcp.benjaminjacobberg.com"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "2s"
+    grace_period = "5s"
+    method = "GET"
+    path = "/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
