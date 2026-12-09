@@ -5,12 +5,25 @@ Converts [Mermaid](https://mermaid.js.org) flowchart, sequence, and class diagra
 ## Contents
 
 - [Examples](#examples)
+- [Downloads](#downloads)
 - [Usage](#usage)
 - [MCP server](#mcp-server)
 - [Supported syntax](#supported-syntax)
 - [Architecture](#architecture)
 - [Development](#development)
 - [Known limitations](#known-limitations)
+
+## Downloads
+
+Download the archive for your platform from [GitHub Releases](https://github.com/benjaminjacobberg/diagram-ascii/releases).
+Archives include both `diagram-ascii` and `diagram-ascii-mcp`.
+
+| Platform | Archive |
+| --- | --- |
+| macOS (Apple silicon) | `diagram-ascii-macos-arm64.tar.gz` |
+| macOS (Intel) | `diagram-ascii-macos-x86_64.tar.gz` |
+| Linux (x86-64) | `diagram-ascii-linux-x86_64.tar.gz` |
+| Windows (x86-64) | `diagram-ascii-windows-x86_64.zip` |
 
 ## Examples
 
@@ -302,6 +315,19 @@ cargo clippy --workspace --all-targets            # lint
 
 Golden fixtures in `crates/pipeline/tests/golden/` are the visual contract;
 regenerate deliberately and review the diff.
+
+### Publishing a release
+
+Push a version tag such as `v0.1.0` on the commit you want to release.
+
+```sh
+git tag -a v0.1.0 -m 'Release v0.1.0'
+git push origin v0.1.0
+```
+
+GitHub Actions tests and builds the tagged code on each platform, then publishes
+the archives and generated release notes. Tags such as `v0.1.0-rc.1` publish as
+prereleases.
 
 ## Architecture
 
