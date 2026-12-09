@@ -1,14 +1,16 @@
 %% diagram-ascii: its own architecture, drawn with itself
-%% Try: cargo run -- diagram.mmd
-%% (geom.rs: shared geometry helpers, used by crates/layout/src/flow.rs)
+%% Try: cargo run -p diagram-ascii-cli -- diagram.mmd
 flowchart TD
-    src["Source<br>.mmd / stdin"] --> cli["cli.rs<br>clap args"]
-    cli --> pipe["lib.rs<br>render_string"]
+    src["Source<br>.mmd / stdin"] --> cli["crates/cli<br>clap args"]
+    mcpcall["MCP client<br>render_diagram"] --> mcp["crates/mcp<br>MCP server"]
+
+    cli --> pipe["crates/pipeline<br>render_string"]
+    mcp --> pipe
 
     subgraph sg_mermaid["crates/mermaid/"]
-        mermaid["lib.rs<br>Mermaid claim"] --> lexer["lexer.rs<br>tokenizer"]
+        mermaid["lib.rs<br>Mermaid frontend"] --> lexer["lexer.rs<br>tokenizer"]
         lexer --> flowp["flow.rs<br>flowchart grammar"]
-        lexer --> seqp["seq.rs, class.rs<br>sequence scanner"]
+        lexer --> seqp["seq.rs, class.rs<br>seq + class scanners"]
     end
 
     pipe -->|"&str"| mermaid
@@ -33,4 +35,4 @@ flowchart TD
     layoutf -->|"Layout"| renderf
     layouts -->|"Layout"| renders
 
-    canvasr -->|"String"| out["stdout<br>or -o FILE"]
+    canvasr -->|"String"| out["stdout / -o FILE<br>or MCP response"]

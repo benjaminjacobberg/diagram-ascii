@@ -1,153 +1,164 @@
 # diagram-ascii
 
-Convert text diagrams into ASCII/Unicode character art — render [Mermaid](https://mermaid.js.org) diagrams in your terminal, code comments, commit messages, and plain-text docs. No browser, no Node, no JavaScript: a single self-contained Rust binary.
+Converts [Mermaid](https://mermaid.js.org) flowchart, sequence, and class diagrams into ASCII/Unicode character art. Two binaries: `diagram-ascii` (CLI) and `diagram-ascii-mcp` (MCP server over stdio).
+
+## Contents
+
+- [Examples](#examples)
+- [Usage](#usage)
+- [MCP server](#mcp-server)
+- [Supported syntax](#supported-syntax)
+- [Architecture](#architecture)
+- [Development](#development)
+- [Known limitations](#known-limitations)
+
+## Examples
 
 ```sh
-$ diagram-ascii diagram.mmd
-$ cargo run -- diagram.mmd        # local testing: build + run in one step
+$ diagram-ascii diagram.mmd   # its own architecture, drawn with itself
 ```
 
 ```text
-  ┌────────────┐
-  │   Source   │
-  │.mmd / stdin│
-  └────────────┘
-        ┌┘
-        ▼
-   ┌─────────┐
-   │ cli.rs  │
-   │clap args│
-   └─────────┘
-        └─────┐
-              ▼
-       ┌─────────────┐
-       │   lib.rs    │
-       │render_string│
-       └─────────────┘
-              └ &str ──┐
-               ┌───────┼───── crates/mermaid/ ───────────────────┐
-               │       ▼                                         │
-               │┌─────────────┐                                  │
-               ││  lib.rs     │                                  │
-               ││Mermaid claim│                                  │
-               │└─────────────┘                                  │
-               │       └────────────┐                            │
-               │                    ▼                            │
-               │           ┌────────────────┐                    │
-               │           │    lexer.rs    │                    │
-               │           │   tokenizer    │                    │
-               │           └────────────────┘                    │
-               │            └─────┐        └────────────┐        │
-               │                  ▼                     ▼        │
-               │         ┌─────────────────┐   ┌────────────────┐│
-               │         │     flow.rs     │   │     seq.rs     ││
-               │         │flowchart grammar│   │   and class.rs ││
-               │         └─────────────────┘   └────────────────┘│
-               └──────────────────┬─────────────────────┬────────┘
-                             ┌────┘     ┌───────────────┘
-                             ▼          ▼
-                           ┌──────────────┐
-                           │crates/diagram│
-                           │ Diagram (IR) │
-                           └──────────────┘
-                       ┌─────┘ Diagram  └───┐
-               ┌───────┼─ crates/layout/ ───┼─────────┐
-               │       ▼                    ▼         │
-               │┌─────────────┐   ┌──────────────────┐│
-               ││   flow.rs   │   │      seq.rs      ││
-               ││Sugiyama-lite│   │row / column model││
-               │└─────────────┘   └──────────────────┘│
-               └───────┬────────────────────┬─────────┘
-                       │                    │
-                 ┌─────┘ Layout─ Layout ────┘
-           ┌── crates/render/ ─────┐
-           │     ▼           ▼     │
-           │ ┌───────┐   ┌──────┐  │
-           │ │flow.rs│   │seq.rs│  │
-           │ └───────┘   └──────┘  │
-           │   ┌─┘           │     │
-           │   ▼             ▼     │
-           │  ┌───────────────┐    │
-           │  │  charset.rs   │    │
-           │  │Unicode / ASCII│    │
-           │  └───────────────┘    │
-           │          └┐           │
-           │           ▼           │
-           │┌─────────────────────┐│
-           ││      canvas.rs      ││
-           ││char grid + junctions││
-           │└─────────────────────┘│
-           └───────────┬───────────┘
-                    ┌──┘ String
+
+
+  ┌────────────┐   ┌──────────────┐
+  │   Source   │   │  MCP client  │
+  │.mmd / stdin│   │render_diagram│
+  └────────────┘   └──────────────┘
+         │              ┌──┘
+         ▼              ▼
+   ┌──────────┐   ┌──────────┐
+   │crates/cli│   │crates/mcp│
+   │clap args │   │MCP server│
+   └──────────┘   └──────────┘
+         └┐             │
+          ▼             ▼
+         ┌───────────────┐
+         │crates/pipeline│
+         │ render_string │
+         └───────────────┘
+                 └────┐ &str
+            ┌─────────┼────── crates/mermaid/ ────────────────┐
+            │         ▼                                       │
+            │┌────────────────┐                               │
+            ││     lib.rs     │                               │
+            ││Mermaid frontend│                               │
+            │└────────────────┘                               │
+            │         └─────┐                                 │
+            │               ▼                                 │
+            │          ┌─────────┐                            │
+            │          │lexer.rs │                            │
+            │          │tokenizer│                            │
+            │          └─────────┘                            │
+            │           └──┐    └──────────────────┐          │
+            │              ▼                       ▼          │
+            │     ┌─────────────────┐   ┌────────────────────┐│
+            │     │     flow.rs     │   │  seq.rs, class.rs  ││
+            │     │flowchart grammar│   │seq + class scanners││
+            │     └─────────────────┘   └────────────────────┘│
+            └──────────────┬───────────────────────┬──────────┘
+                        ┌──┘         ┌─────────────┘
+                        ▼            ▼
+                       ┌──────────────┐
+                       │crates/diagram│
+                       │ Diagram (IR) │
+                       └──────────────┘
+                  ┌─────┘ Diagram    └─┐
+          ┌───────┼─── crates/layout/ ─┼─────────┐
+          │       ▼                    ▼         │
+          │┌─────────────┐   ┌──────────────────┐│
+          ││   flow.rs   │   │      seq.rs      ││
+          ││Sugiyama-lite│   │row / column model││
+          │└─────────────┘   └──────────────────┘│
+          └───────┬────────────────────┬─────────┘
+                  │                    │
+            ┌─────┘ Layout─ Layout ────┘
+       ┌──── crates/render/ ─────┐
+       │    ▼           ▼        │
+       │┌───────┐   ┌──────┐     │
+       ││flow.rs│   │seq.rs│     │
+       │└───────┘   └──────┘     │
+       │  ┌─┘           │        │
+       │  ▼             ▼        │
+       │ ┌───────────────┐       │
+       │ │  charset.rs   │       │
+       │ │Unicode / ASCII│       │
+       │ └───────────────┘       │
+       │         └───┐           │
+       │             ▼           │
+       │  ┌─────────────────────┐│
+       │  │      canvas.rs      ││
+       │  │char grid + junctions││
+       │  └─────────────────────┘│
+       └─────────────┬───────────┘
+                    ┌┘ String
                     ▼
-              ┌──────────┐
-              │  stdout  │
-              │or -o FILE│
-              └──────────┘
-``````
-
-Sequence diagrams too — `sequence.mmd` draws this app's own pipeline with itself:
+           ┌────────────────┐
+           │stdout / -o FILE│
+           │or MCP response │
+           └────────────────┘
+```
 
 ```sh
-$ diagram-ascii sequence.mmd
+$ diagram-ascii sequence.mmd   # the pipeline, drawn with itself
 ```
 
 ```text
-          ┌────────┐        ┌──────┐              ┌──────┐        ┌──────┐  ┌───────┐  ┌───────┐
-          │terminal│        │cli.rs│              │lib.rs│        │parse/│  │layout/│  │render/│
-          └────────┘        └──────┘              └──────┘        └──────┘  └───────┘  └───────┘
-               │                │                     │               │         │          │
-               1. FILE or stdin │                     │               │         │          │
-               ├───────────────▶█                     │               │         │          │
-               │                █                     │               │         │          │
-               │                █2. render_string(src)│               │         │          │
-               │                █────────────────────▶█               │         │          │
-               │                █                     █               │         │          │
-               │                █                     █ 3. parse(src) │         │          │
-               │                █                     █──────────────▶█         │          │
-               │                █                     █               █         │          │
-               │                █                     █    ┌────────────────────┐          │
-               │                █                     █    │detect, lex, grammar│          │
-               │                █                     █    └────────────────────┘          │
-               │                █                     █               █         │          │
-               │                █                     █4. Diagram (IR)█         │          │
-               │                █                     █◀┄┄┄┄┄┄┄┄┄┄┄┄┄┄█         │          │
-               │                █                     █               │         │          │
-               │                █                     █    5. build(Diagram)    │          │
-               │                █                     █───────────────┼────────▶█          │
-               │                █                     █               │         █          │
-               │                █                     █        6. Layout        █          │
-               │                █                     █◀┄┄┄┄┄┄┄┄┄┄┄┄┄┄┼┄┄┄┄┄┄┄┄┄█          │
-               │                █                     █               │         │          │
-               │                █                     █         7. paint(Layout)│          │
-               │                █                     █───────────────┼─────────┼─────────▶█
-               │                █                     █               │         │          █
-               │                █                     █             8. String   │          █
-               │                █                     █◀┄┄┄┄┄┄┄┄┄┄┄┄┄┄┼┄┄┄┄┄┄┄┄┄┼┄┄┄┄┄┄┄┄┄┄█
-               │                █                     █               │         │          │
-               │                █      9. String      █               │         │          │
-               │                █◀┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄█               │         │          │
-               │                █                     │               │         │          │
-             ┌─┼─ alt: -o FILE ───┐                   │               │         │          │
-             │ 10. write output █ │                   │               │         │          │
-             │ │◀───────────────█ │                   │               │         │          │
-             │ │                █ │                   │               │         │          │
-             ├─┼──── stdout ──────┤                   │               │         │          │
-             │ 11. print output █ │                   │               │         │          │
-             │ │◀───────────────█ │                   │               │         │          │
-             │ │                █ │                   │               │         │          │
-             └─┼──────────────────┘                   │               │         │          │
-               │  12. exit 0    █                     │               │         │          │
-               │◀┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄█                     │               │         │          │
-               │                │                     │               │         │          │
-               │                │                     │               │         │          │
-               │                │                     │               │         │          │
+
+
+          ┌────────┐         ┌────┐              ┌─────────┐     ┌────────┐  ┌───────┐  ┌───────┐
+          │terminal│         │cli/│              │pipeline/│     │mermaid/│  │layout/│  │render/│
+          └────────┘         └────┘              └─────────┘     └────────┘  └───────┘  └───────┘
+               │                │                     │               │          │          │
+               1. FILE or stdin │                     │               │          │          │
+               ├───────────────▶█                     │               │          │          │
+               │                █                     │               │          │          │
+               │                █2. render_string(src)│               │          │          │
+               │                █────────────────────▶█               │          │          │
+               │                █                     █               │          │          │
+               │                █                     █ 3. parse(src) │          │          │
+               │                █                     █──────────────▶█          │          │
+               │                █                     █               █          │          │
+               │                █                     █    ┌────────────────────┐│          │
+               │                █                     █    │detect, lex, grammar││          │
+               │                █                     █    └────────────────────┘│          │
+               │                █                     █               █          │          │
+               │                █                     █4. Diagram (IR)█          │          │
+               │                █                     █◀┄┄┄┄┄┄┄┄┄┄┄┄┄┄█          │          │
+               │                █                     █               │          │          │
+               │                █                     █    5. build(Diagram)     │          │
+               │                █                     █───────────────┼─────────▶█          │
+               │                █                     █               │          █          │
+               │                █                     █        6. Layout         █          │
+               │                █                     █◀┄┄┄┄┄┄┄┄┄┄┄┄┄┄┼┄┄┄┄┄┄┄┄┄┄█          │
+               │                █                     █               │          │          │
+               │                █                     █          7. paint(Layout)│          │
+               │                █                     █───────────────┼──────────┼─────────▶█
+               │                █                     █               │          │          █
+               │                █                     █              8. String   │          █
+               │                █                     █◀┄┄┄┄┄┄┄┄┄┄┄┄┄┄┼┄┄┄┄┄┄┄┄┄┄┼┄┄┄┄┄┄┄┄┄┄█
+               │                █                     █               │          │          │
+               │                █      9. String      █               │          │          │
+               │                █◀┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄█               │          │          │
+               │                █                     │               │          │          │
+             ┌─┼─ alt: -o FILE ───┐                   │               │          │          │
+             │ 10. write output █ │                   │               │          │          │
+             │ │◀───────────────█ │                   │               │          │          │
+             │ │                █ │                   │               │          │          │
+             ├─┼──── stdout ──────┤                   │               │          │          │
+             │ 11. print output █ │                   │               │          │          │
+             │ │◀───────────────█ │                   │               │          │          │
+             │ │                █ │                   │               │          │          │
+             └─┼──────────────────┘                   │               │          │          │
+               │  12. exit 0    █                     │               │          │          │
+               │◀┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄█                     │               │          │          │
+               │                │                     │               │          │          │
+               │                │                     │               │          │          │
+               │                │                     │               │          │          │
 ```
 
-Class diagrams too — `class.mmd` is in this repo as well:
-
 ```sh
-$ diagram-ascii class.mmd
+$ diagram-ascii class.mmd   # class diagrams
 ```
 
 ```text
@@ -208,7 +219,35 @@ $ diagram-ascii -d LR diagram.mmd                # force left-to-right
 $ diagram-ascii -w 30 big-diagram.mmd -o out.txt # wrap long labels
 ```
 
-## Supported Mermaid syntax
+## MCP server
+
+`diagram-ascii-mcp` speaks the [Model Context Protocol](https://modelcontextprotocol.io) over stdio. Register it:
+
+```sh
+claude mcp add diagram-ascii -- cargo run -q -p diagram-ascii-mcp   # serve the working tree, from this repo
+# or install once, works anywhere:
+#   cargo install --path crates/mcp
+#   claude mcp add diagram-ascii -- diagram-ascii-mcp
+```
+
+One tool, `render_diagram`: mermaid `source` plus optional `ascii`, `wrap`,
+`lenient`, `direction`, `format`, `line_prefix`. Warnings return as extra
+content blocks; malformed source is a tool error naming the 1-based
+line/column, so the caller can fix and retry. `"format": "markdown"` wraps the
+snippet in a fenced block; `line_prefix` prefixes every line, fences included.
+This renders an indented Rust doc comment:
+
+```json
+{
+  "source": "flowchart TD\nA --> B",
+  "format": "markdown",
+  "line_prefix": "    /// "
+}
+```
+
+Diagnostics go to stderr; stdout carries only protocol traffic.
+
+## Supported syntax
 
 **Flowcharts** (`flowchart`/`graph`, directions `TD`/`TB`/`LR`/`RL`/`BT`):
 
@@ -237,62 +276,54 @@ $ diagram-ascii -w 30 big-diagram.mmd -o out.txt # wrap long labels
 - `class` declarations: brace bodies, `X : member` lines, display names
   (`class Duck["Duck label"]`), generics (`class Square~Shape~` renders as
   `Square<Shape>`), stereotypes (`<<interface>>`, inline annotations)
-- Members: visibility markers (`+` `-` `#` `~`), classifiers (`*` abstract,
-  `$` static), fields and methods split into compartments; `--` / `..` in a
-  class body insert solid/dotted dividers
+- Members: visibility (`+` `-` `#` `~`), classifiers (`*` abstract, `$` static),
+  fields and methods in separate compartments; `--`/`..` insert solid/dotted
+  dividers
 - Relations: `<|--`, `--|>`, `*--`, `--*`, `o--`, `--o`, `-->`, `--`, `..>`,
-  `..|>`, `<|..`, `<..`, `..`, with `: label` and quoted cardinalities
-  (rendered inline with the edge label). Inheritance/realization run
-  parent → child so parents rank above.
-- `namespace` blocks (nested; class names resolve globally across them),
-  `note for X "..."` and `note "..."` (attached with an invisible edge)
+  `..|>`, `<|..`, `<..`, `..`, with `: label` and quoted cardinalities.
+  Inheritance/realization run parent → child so parents rank above
+- `namespace` blocks (nested; class names resolve globally), `note for X "..."`
+  and `note "..."`
 - Parsed and ignored: `classDef`, `cssClass`, `style`, `linkStyle`, `click`,
   `callback`, `classList`, `%%` comments, `%%{...}%%` directives
 
-Not (yet) supported: styling is ignored, `direction` statements inside
-namespaces are ignored with a warning, and exotic syntax fails with a
-line/column error (try `--lenient` to skip past it).
-
-## Building
-
-```
-cargo build --release
-```
-
-Runtime dependencies: none. Rust 2024 edition.
+Not supported yet: styling is ignored, `direction` inside namespaces warns,
+exotic syntax fails with a line/column error (try `--lenient`).
 
 ## Development
 
-```
-cargo test                                   # unit + golden + CLI + corpus tests
-UPDATE_GOLDEN=1 cargo test --test golden     # regenerate golden fixtures
-cargo clippy --all-targets                   # lint
+```sh
+cargo build --release                             # both binaries
+cargo run -p diagram-ascii-cli -- diagram.mmd     # build + run in one step
+cargo test --workspace                            # unit + golden + corpus + CLI + MCP tests
+UPDATE_GOLDEN=1 cargo test -p pipeline --test golden   # regenerate golden fixtures
+cargo clippy --workspace --all-targets            # lint
 ```
 
-Golden fixtures live in `tests/golden/` — they are the visual contract for the
-renderer; regenerate deliberately and review the diff.
+Golden fixtures in `crates/pipeline/tests/golden/` are the visual contract;
+regenerate deliberately and review the diff.
 
 ## Architecture
 
-A Cargo workspace, one crate per bounded context; the dependency DAG
-`mermaid → diagram ← layout → render` is compiler-enforced. The pipeline is
-`parse → IR → layout → render`, with formats pluggable as frontends over a
-shared intermediate representation:
+One crate per bounded context. The dependency DAG
+`mermaid → diagram ← layout → render`, fed by `pipeline` and wrapped by
+`cli`/`mcp`, is compiler-enforced: a frontend can never reach into layout or
+render. Pipeline: `parse → IR → layout → render`; new formats are new frontend
+crates over the shared IR.
 
-- `crates/diagram/` — the shared kernel: frontend-agnostic IR, the
-  `ParseError`/`Warnings` vocabulary, and the `Frontend` contract every
-  input format implements
-- `crates/mermaid/` — the Mermaid frontend (tokenizer, flowchart grammar,
-  sequence and class line scanners); new graph languages are new frontend
-  crates alongside it
-- `crates/layout/` — Sugiyama-lite flowchart layout (ranking, barycenter
-  ordering, channel-based orthogonal edge routing) and the sequence
-  row/column model
-- `crates/render/` — character-grid canvas with junction merging (corners,
-  tees and crossings fall out of side-mask unions), Unicode and ASCII
-  charsets
-- `src/` — the composition root: format detection, the frontend registry,
-  pipeline orchestration (`render_string`) and the clap CLI
+- `crates/diagram/`: the kernel. Frontend-agnostic IR, `ParseError`/`Warnings`,
+  the `Frontend` contract
+- `crates/mermaid/`: the Mermaid frontend (tokenizer, flowchart grammar,
+  sequence and class line scanners)
+- `crates/layout/`: Sugiyama-lite flowchart layout (ranking, barycenter
+  ordering, orthogonal edge routing) and the sequence row/column model
+- `crates/render/`: char-grid canvas; corners, tees and crossings emerge from
+  side-mask unions. Unicode and ASCII charsets
+- `crates/pipeline/`: the composition root. Format detection, the frontend
+  registry, `render_string`; golden and corpus fixtures in `tests/`
+- `crates/cli/`: the `diagram-ascii` binary, a thin clap wrapper
+- `crates/mcp/`: the `diagram-ascii-mcp` binary, an MCP server over stdio
+  exposing one `render_diagram` tool
 
 ## Known limitations
 

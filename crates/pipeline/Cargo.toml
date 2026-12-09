@@ -1,0 +1,15 @@
+[package]
+name = "pipeline"
+version.workspace = true
+edition.workspace = true
+description = "Composition root: format detection, the frontend registry, and pipeline orchestration"
+license.workspace = true
+
+# Composition root: owns format detection and the frontend registry. Both
+# binaries (`cli`, `mcp`) compose the pipeline through `render_string`.
+
+[dependencies]
+diagram = { path = "../diagram" }
+layout = { path = "../layout" }
+mermaid = { path = "../mermaid" }
+render = { path = "../render" }

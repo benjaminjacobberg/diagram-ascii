@@ -1,10 +1,10 @@
 //! Golden tests: rendered output is compared against checked-in fixtures in
 //! `tests/golden/`. Regenerate with `UPDATE_GOLDEN=1 cargo test --test golden`.
 
-use diagram_ascii::{render_string, Options};
+use pipeline::{render_string, Options};
 
 fn check(name: &str, src: &str, opts: Options) {
-    let mut warnings = diagram_ascii::error::Warnings::default();
+    let mut warnings = pipeline::error::Warnings::default();
     let out = render_string(src, &opts, &mut warnings).expect("fixture must parse");
     let path = format!("tests/golden/{name}.txt");
     if std::env::var("UPDATE_GOLDEN").is_ok() {

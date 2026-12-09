@@ -2,7 +2,9 @@
 //!
 //! Mermaid flowcharts, sequence diagrams and class diagrams go in;
 //! character art suitable for terminals and plain-text docs comes out.
-//! Single self-contained binary, no runtime dependencies.
+//! Self-contained Rust workspace, no runtime dependencies; the
+//! `diagram-ascii` CLI and the `diagram-ascii-mcp` MCP server are thin
+//! entry points over this crate.
 //!
 //! This crate is the workspace's composition root: it owns format
 //! detection, the frontend registry and the pipeline orchestration —
@@ -17,8 +19,6 @@
 //! Malformed input returns [`error::ParseError`] with a 1-based line/col
 //! position; recoverable problems are collected in [`error::Warnings`]
 //! instead.
-
-pub mod cli;
 
 pub use diagram;
 pub use diagram::error;
@@ -106,13 +106,13 @@ pub struct Options {
 /// # Examples
 ///
 /// ```
-/// use diagram_ascii::{render_string, Options};
-/// use diagram_ascii::error::Warnings;
+/// use pipeline::{render_string, Options};
+/// use pipeline::error::Warnings;
 ///
 /// let mut warnings = Warnings::default();
 /// let art = render_string("flowchart TD\n  A --> B", &Options::default(), &mut warnings)?;
 /// assert!(art.contains('A') && art.contains('B'));
-/// # Ok::<(), diagram_ascii::error::ParseError>(())
+/// # Ok::<(), pipeline::error::ParseError>(())
 /// ```
 pub fn render_string(src: &str, opts: &Options, warnings: &mut Warnings) -> Result<String, ParseError> {
     let diagram = parse(src, None, &ParseOpts { lenient: opts.lenient }, warnings)?;

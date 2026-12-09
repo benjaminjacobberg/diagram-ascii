@@ -1,0 +1,18 @@
+[package]
+name = "diagram-ascii-mcp"
+version.workspace = true
+edition.workspace = true
+description = "MCP server for diagram-ascii: renders diagrams over the Model Context Protocol"
+license.workspace = true
+
+# Thin MCP wrapper; all rendering lives in the `pipeline` crate.
+
+[dependencies]
+pipeline = { path = "../pipeline" }
+rmcp = { version = "3.12.1", features = ["server", "transport-io", "macros"] }
+schemars = "1.2.3"
+serde = { version = "1.0.230", features = ["derive"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
+
+[dev-dependencies]
+serde_json = "1.0.157"

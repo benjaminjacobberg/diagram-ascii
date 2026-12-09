@@ -1,24 +1,24 @@
 %% sequence.mmd: this app's own pipeline, drawn with itself
-%% Try: cargo run -- sequence.mmd
+%% Try: cargo run -p diagram-ascii-cli -- sequence.mmd
 sequenceDiagram
     autonumber
     actor Term as terminal
-    participant CLI as cli.rs
-    participant Lib as lib.rs
-    participant P as mermaid/
+    participant CLI as cli/
+    participant Pipe as pipeline/
+    participant M as mermaid/
     participant L as layout/
     participant R as render/
 
     Term->>+CLI: FILE or stdin
-    CLI->>+Lib: render_string(src)
-    Lib->>+P: parse(src)
-    Note over P: detect, lex, grammar
-    P-->>-Lib: Diagram (IR)
-    Lib->>+L: build(Diagram)
-    L-->>-Lib: Layout
-    Lib->>+R: paint(Layout)
-    R-->>-Lib: String
-    Lib-->>-CLI: String
+    CLI->>+Pipe: render_string(src)
+    Pipe->>+M: parse(src)
+    Note over M: detect, lex, grammar
+    M-->>-Pipe: Diagram (IR)
+    Pipe->>+L: build(Diagram)
+    L-->>-Pipe: Layout
+    Pipe->>+R: paint(Layout)
+    R-->>-Pipe: String
+    Pipe-->>-CLI: String
     alt -o FILE
         CLI->>Term: write output
     else stdout

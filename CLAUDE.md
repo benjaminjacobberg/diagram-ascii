@@ -4,35 +4,38 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-`diagram-ascii` converts text diagrams (Mermaid flowcharts, sequence diagrams, class diagrams) into ASCII/Unicode character art. Single self-contained Rust binary, no runtime dependencies, Rust 2024 edition.
+`diagram-ascii` converts text diagrams (Mermaid flowcharts, sequence diagrams, class diagrams) into ASCII/Unicode character art. Self-contained Rust workspace, no runtime dependencies, Rust 2024 edition. Two binaries: the `diagram-ascii` CLI and the `diagram-ascii-mcp` MCP server.
 
 ## Commands
 
 ```sh
-cargo test --workspace                       # unit (inline in crates/mermaid/src/*) + golden + CLI + corpus
-cargo test --test golden golden_flow_basic   # single golden test (root package)
-UPDATE_GOLDEN=1 cargo test --test golden     # regenerate golden fixtures
-cargo clippy --workspace --all-targets       # lint every crate
-cargo run -- diagram.mmd                     # build + render a file
+cargo test --workspace                                 # unit + golden + corpus + CLI + MCP
+cargo test -p pipeline --test golden golden_flow_basic # single golden test
+UPDATE_GOLDEN=1 cargo test -p pipeline --test golden   # regenerate golden fixtures
+cargo clippy --workspace --all-targets                 # lint every crate
+cargo run -p diagram-ascii-cli -- diagram.mmd          # build + render a file
 ```
 
-Plain `cargo test` (no `--workspace`) runs only the root package's suites —
-golden, corpus, CLI — and silently skips the mermaid unit tests.
+The workspace root is a virtual manifest (no `src/`), so plain `cargo test`
+already runs every member; `--workspace` just says so explicitly.
 
 ## Golden fixtures are the visual contract
 
-`tests/golden/*.txt` pin exact rendered output. When renderer or layout changes alter output, regenerate with `UPDATE_GOLDEN=1 cargo test --test golden` and **review the diff deliberately** — the fixtures are how rendering correctness is judged, so eyeball that each changed diagram still looks right. `tests/corpus/*.mmd` are smoke tests only (must parse and render non-empty; exact art not pinned).
+`crates/pipeline/tests/golden/*.txt` pin exact rendered output. When renderer or layout changes alter output, regenerate with `UPDATE_GOLDEN=1 cargo test -p pipeline --test golden` and **review the diff deliberately** — the fixtures are how rendering correctness is judged, so eyeball that each changed diagram still looks right. `crates/pipeline/tests/corpus/*.mmd` are smoke tests only (must parse and render non-empty; exact art not pinned).
 
 ## Architecture
 
-Pipeline: `source → parse → Diagram (IR) → layout::build → Layout → render::paint → String`, orchestrated by `render_string` in `src/lib.rs` — the workspace's composition root, which owns format detection and the frontend registry (`src/main.rs`/`src/cli.rs` are a thin clap wrapper).
+Pipeline: `source → parse → Diagram (IR) → layout::build → Layout → render::paint → String`, orchestrated by `render_string` in `crates/pipeline/src/lib.rs` — the composition root, which owns format detection and the frontend registry.
 
-One crate per bounded context under `crates/`; the dependency DAG `mermaid → diagram ← layout → render` is compiler-enforced, so a frontend can never reach into layout or render:
+One crate per bounded context under `crates/`; the dependency DAG `mermaid → diagram ← layout → render`, fed by `pipeline → {mermaid, diagram, layout, render}` and wrapped by `cli → pipeline ← mcp`, is compiler-enforced, so a frontend can never reach into layout or render:
 
 - **`crates/diagram/`** — the shared kernel (depends on nothing but `thiserror`): frontend-agnostic IR. `DiagramBody::Flow(FlowDiagram)` or `Seq(SeqDiagram)`. Class diagrams are flow diagrams: classes are `Node`s with `Shape::Record` + `RecordSpec` (title lines, dividers), relations are `Edge`s with UML `Head` kinds (`Triangle`, `Diamond`, `HDiamond`). Also carries the shared vocabulary: `ParseError`/`Warnings` (`error.rs`) and the `Frontend` contract (`claims` + `parse`, `Output: Into<Diagram>`).
 - **`crates/mermaid/`** — the one frontend: `lexer.rs` (tokenizer), `flow.rs` (flowchart grammar), `seq.rs`/`class.rs` (line scanners). New input formats (plantuml, dot) are new frontend crates implementing `diagram::Frontend` — never plumb format-specific types downstream.
 - **`crates/layout/`** — `flow.rs` is Sugiyama-lite: ranking, barycenter ordering, channel-based orthogonal edge routing (the biggest file in the repo). `seq.rs` is a row/column model for sequence diagrams. `lib.rs` holds the layout data types (`NodeBox`, `EdgeRoute`, `FlowLayout`, `SeqLayout`) and the side-mask consts (`N`/`E`/`S`/`W`) the renderer's glyph tables index by.
 - **`crates/render/`** — `canvas.rs` is a char grid; junctions (corners, tees, crossings) emerge from side-mask unions rather than explicit drawing. `charset.rs` switches Unicode box-drawing ↔ plain ASCII (`- | + v ^ < >`). `flow.rs`/`seq.rs` paint their respective layouts.
+- **`crates/pipeline/`** — the composition root: format detection, the frontend registry and `render_string` orchestration. Its `tests/` hold the golden and corpus fixtures.
+- **`crates/cli/`** — the `diagram-ascii` binary: a thin clap wrapper over `render_string`.
+- **`crates/mcp/`** — the `diagram-ascii-mcp` binary: an MCP server (rmcp, stdio transport) exposing a single `render_diagram` tool. Parse errors are tool-level errors carrying 1-based line/col so callers can fix and retry; diagnostics go to stderr, stdout is protocol traffic only.
 
 Keep the crate count at the number of genuinely separate models — a new frontend crate or a canvas extraction (when it gets a second consumer) are the expected next splits, not more crates for their own sake.
 
@@ -324,5 +327,5 @@ Full-width banners and inline `// -- title -----` dividers alike, at any indenta
 - **Text is measured by display width** via `unicode-width`, not byte/char count — CJK and wide characters must go through it. Any new text-measuring code must too.
 - Mermaid `TB` normalizes to `Direction::Td` at parse time; `--direction` CLI flag applies to flowcharts only (warning otherwise).
 - Sequence `autonumber`, activations (`+`/`-`), and frames (`loop`/`alt`/`opt`/…) are modeled as `SeqStmt` variants in the IR and handled in layout/render separately — check both when adding a statement type.
-- Exit codes: 0 success, 1 parse error, 2 usage/IO/unknown format.
+- Exit codes (CLI): 0 success, 1 parse error, 2 usage/IO/unknown format. The MCP server exits 0 on clean shutdown, 2 on server error.
 - Inline `#[cfg(test)]` unit tests live at the bottom of each `crates/mermaid/src/*.rs` file; parser changes should extend those, not just golden fixtures.

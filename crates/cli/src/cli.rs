@@ -1,6 +1,44 @@
 //! Command line interface: reads a diagram from a file or stdin and
 //! renders it to stdout (or `--output`). Exit codes: 0 success, 1 parse
 //! error, 2 usage/IO errors.
+//!
+//! How an invocation flows through the crate:
+//!
+//! ```text
+//!   ┌──────┐
+//!   │main()│
+//!   └──────┘
+//!       └─┐
+//!         ▼
+//!    ┌────────┐
+//!    │cli::run│
+//!    └────────┘
+//!         └────────┐
+//!                  ▼
+//!        ┌──────────────────┐
+//!        │Args::parse (clap)│
+//!        └──────────────────┘
+//!                  └────┐
+//!                       ▼
+//!                 ┌──────────┐
+//!                 │read_input│
+//!                 └──────────┘
+//!                  └───── file or stdin ─────┐
+//!                 ▼─────────┘ IO error       ▼
+//!             ┌──────┐           ┌───────────────────────┐
+//!             │exit 2│           │pipeline::render_string│
+//!             └──────┘           └───────────────────────┘
+//!                                 └───────── art, warnings ─────────┐
+//!                                    ▼── ParseError ────┘           ▼
+//!                                ┌──────┐    ┌─────────────────────────────────────────────┐
+//!                                │exit 1│    │warnings to stderr; art to stdout or --output│
+//!                                └──────┘    └─────────────────────────────────────────────┘
+//!                                                             ┌─────┘
+//!                                                             ▼
+//!                                                         ┌──────┐
+//!                                                         │exit 0│
+//!                                                         └──────┘
+//! ```
 
 use std::fs;
 use std::io::Read;
@@ -9,9 +47,9 @@ use std::process::ExitCode;
 
 use clap::{Parser, ValueEnum};
 
-use crate::diagram::Direction;
-use crate::error::Warnings;
-use crate::{render_string, Options};
+use pipeline::diagram::Direction;
+use pipeline::error::Warnings;
+use pipeline::{render_string, Options};
 
 #[derive(Parser)]
 #[command(
