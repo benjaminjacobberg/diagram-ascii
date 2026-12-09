@@ -1,0 +1,110 @@
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            runner: ubuntu-22.04
+            extension: tar.gz
+          - platform: macos-arm64
+            runner: macos-15
+            extension: tar.gz
+          - platform: macos-x86_64
+            runner: macos-15-intel
+            extension: tar.gz
+          - platform: windows-x86_64
+            runner: windows-2025
+            extension: zip
+    env:
+      ARCHIVE: diagram-ascii-${{ matrix.platform }}.${{ matrix.extension }}
+    steps:
+      - name: Check out tagged commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test workspace
+        run: cargo test --locked --release --workspace
+
+      - name: Build both executables
+        run: cargo build --locked --release --workspace --bins
+
+      - name: Package macOS or Linux binaries
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          mkdir package
+          cp LICENSE target/release/diagram-ascii target/release/diagram-ascii-mcp package/
+          tar -czf "$ARCHIVE" -C package LICENSE diagram-ascii diagram-ascii-mcp
+
+      - name: Package Windows binaries
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $files = 'LICENSE', 'target/release/diagram-ascii.exe', 'target/release/diagram-ascii-mcp.exe'
+          Compress-Archive -LiteralPath $files -DestinationPath $env:ARCHIVE
+
+      - name: Upload release archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.platform }}
+          path: ${{ env.ARCHIVE }}
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download release archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish with generated release notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          archives=(
+            dist/diagram-ascii-linux-x86_64.tar.gz
+            dist/diagram-ascii-macos-arm64.tar.gz
+            dist/diagram-ascii-macos-x86_64.tar.gz
+            dist/diagram-ascii-windows-x86_64.zip
+          )
+          for archive in "${archives[@]}"; do
+            if [[ ! -s "$archive" ]]; then
+              echo "Missing or empty release archive: $archive" >&2
+              exit 1
+            fi
+          done
+
+          flags=(--verify-tag --generate-notes)
+          if [[ "${GITHUB_REF_NAME%%+*}" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" "${flags[@]}" "${archives[@]}"
