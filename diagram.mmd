@@ -1,0 +1,36 @@
+%% diagram-ascii: its own architecture, drawn with itself
+%% Try: cargo run -- diagram.mmd
+%% (geom.rs: shared geometry helpers, used by crates/layout/src/flow.rs)
+flowchart TD
+    src["Source<br>.mmd / stdin"] --> cli["cli.rs<br>clap args"]
+    cli --> pipe["lib.rs<br>render_string"]
+
+    subgraph sg_mermaid["crates/mermaid/"]
+        mermaid["lib.rs<br>Mermaid claim"] --> lexer["lexer.rs<br>tokenizer"]
+        lexer --> flowp["flow.rs<br>flowchart grammar"]
+        lexer --> seqp["seq.rs, class.rs<br>sequence scanner"]
+    end
+
+    pipe -->|"&str"| mermaid
+
+    flowp --> ir["crates/diagram<br>Diagram (IR)"]
+    seqp --> ir
+
+    subgraph sg_layout["crates/layout/"]
+        layoutf["flow.rs<br>Sugiyama-lite"]
+        layouts["seq.rs<br>row / column model"]
+    end
+
+    ir -->|"Diagram"| layoutf
+    ir --> layouts
+
+    subgraph sg_render["crates/render/"]
+        renderf["flow.rs"] --> charset["charset.rs<br>Unicode / ASCII"]
+        renders["seq.rs"] --> charset
+        charset --> canvasr["canvas.rs<br>char grid + junctions"]
+    end
+
+    layoutf -->|"Layout"| renderf
+    layouts -->|"Layout"| renders
+
+    canvasr -->|"String"| out["stdout<br>or -o FILE"]

@@ -1,0 +1,27 @@
+%% sequence.mmd: this app's own pipeline, drawn with itself
+%% Try: cargo run -- sequence.mmd
+sequenceDiagram
+    autonumber
+    actor Term as terminal
+    participant CLI as cli.rs
+    participant Lib as lib.rs
+    participant P as mermaid/
+    participant L as layout/
+    participant R as render/
+
+    Term->>+CLI: FILE or stdin
+    CLI->>+Lib: render_string(src)
+    Lib->>+P: parse(src)
+    Note over P: detect, lex, grammar
+    P-->>-Lib: Diagram (IR)
+    Lib->>+L: build(Diagram)
+    L-->>-Lib: Layout
+    Lib->>+R: paint(Layout)
+    R-->>-Lib: String
+    Lib-->>-CLI: String
+    alt -o FILE
+        CLI->>Term: write output
+    else stdout
+        CLI->>Term: print output
+    end
+    CLI-->>-Term: exit 0

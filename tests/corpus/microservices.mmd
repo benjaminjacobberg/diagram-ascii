@@ -1,0 +1,10 @@
+flowchart LR
+    client[Client] --> gateway[API Gateway]
+    gateway --> auth[Auth Service]
+    gateway --> orders[Order Service]
+    orders --> payments[Payment Service]
+    orders --> inventory[Inventory Service]
+    payments -.-> stripe[Stripe API]
+    inventory -.-> db[(PostgreSQL)]
+    orders --> db
+    auth --> redis[(Redis)]

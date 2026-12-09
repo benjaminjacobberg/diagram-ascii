@@ -1,0 +1,15 @@
+%% class.mmd: class diagram example — render with `diagram-ascii class.mmd`
+classDiagram
+    class Animal {
+        <<interface>>
+        +String name
+        +eat(Food food) bool
+    }
+    class Dog["Good Dog"] {
+        -bone_count: int
+        +fetch()$
+    }
+    Animal <|-- Dog
+    Animal <|-- Cat
+    Dog *-- Bone
+    Zoo "1" o-- "0..*" Animal : houses

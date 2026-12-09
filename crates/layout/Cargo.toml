@@ -1,0 +1,10 @@
+[package]
+name = "layout"
+version.workspace = true
+edition.workspace = true
+description = "Diagram layout: turns the shared IR into positioned geometry"
+license.workspace = true
+
+[dependencies]
+diagram = { path = "../diagram" }
+unicode-width = "0.2.3"

@@ -1,0 +1,11 @@
+[package]
+name = "diagram"
+version.workspace = true
+edition.workspace = true
+description = "Frontend-agnostic diagram IR, error/warning vocabulary, and the frontend contract"
+license.workspace = true
+
+# Shared kernel: every other crate depends on this one; it depends on nothing.
+
+[dependencies]
+thiserror = "2.0.21"

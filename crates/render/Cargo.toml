@@ -1,0 +1,11 @@
+[package]
+name = "render"
+version.workspace = true
+edition.workspace = true
+description = "Diagram painting: draws laid-out geometry onto a character grid"
+license.workspace = true
+
+[dependencies]
+diagram = { path = "../diagram" }
+layout = { path = "../layout" }
+unicode-width = "0.2.3"

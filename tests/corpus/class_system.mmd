@@ -1,0 +1,37 @@
+%% A real-world-style class diagram (mermaid docs demo, expanded)
+classDiagram
+    direction TB
+    class Animal {
+        <<interface>>
+        +String name
+        +eat(Food food) bool
+        --
+        -int age
+    }
+    class Dog["Good Dog"] {
+        -bone_count: int
+        +fetch()$
+        +sit()*
+    }
+    class Duck["Duck label"] <<interface>>
+    class Square~Shape~ {
+        int id
+        List~int~ position
+        setPoints(List~int~ points)
+        getPoints() List~int~
+    }
+    class Zoo {
+        +List~Animal~ residents
+        +house(Animal a) void
+    }
+    Animal <|-- Dog
+    Animal <|-- Duck
+    Square ..|> Shape
+    Zoo "1" o-- "0..*" Animal : houses
+    Keeper --> Animal : feeds
+    class Keeper {
+        +name: String
+    }
+    note for Zoo "The zoo keeps animals"
+    Dog *-- Bone
+    class Bone

@@ -1,0 +1,12 @@
+[package]
+name = "mermaid"
+version.workspace = true
+edition.workspace = true
+description = "Mermaid frontend: flowchart, sequence and class diagrams to the shared diagram IR"
+license.workspace = true
+
+# A frontend crate: implements `diagram::Frontend`, depends only on the
+# shared kernel. New input formats (plantuml, dot) are sibling crates here.
+
+[dependencies]
+diagram = { path = "../diagram" }

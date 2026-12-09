@@ -1,0 +1,12 @@
+flowchart TD
+    subgraph build [Build Stage]
+        compile[Compile] --> test[Unit Tests]
+        test --> lint[Lint]
+    end
+    subgraph deploy [Deploy Stage]
+        staging[Deploy Staging] --> smoke[Smoke Tests] --> prod[Deploy Prod]
+    end
+    start([Push]) --> build
+    build --> deploy
+    prod --> notify{{Notify Team}}
+    compile -.-> cache[(Cache)]
